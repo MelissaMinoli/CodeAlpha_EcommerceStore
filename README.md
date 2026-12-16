@@ -24,9 +24,6 @@ Open http://localhost:3000. The database file (`store.db`) and sample products a
 
 Set `JWT_SECRET` in your environment before deploying anywhere public.
 
-## Product photos
-Photos live in `public/images`, named after the product (see `public/images/README.txt`). `npm run photos` downloads a free-to-reuse photo for each product that has none, from Wikimedia Commons, and records credits in `public/images/CREDITS.txt`. Products without a photo show an emoji.
-
 ## Admin login
 An admin account is created automatically the first time the server starts:
 

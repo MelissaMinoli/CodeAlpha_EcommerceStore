@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cart | Fernwick</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top"></header>
+<main>
+  <h1>Your cart</h1>
+  <div id="cart"></div>
+  <p style="margin-top:1.5rem"><a class="btn alt" href="/">← Continue shopping</a></p>
+</main>
+<script src="app.js"></script>
+<script>
+let products = [];
+
+function change(id, delta) {
+  const cart = store.cart, line = cart.find(l => l.id === id), p = products.find(x => x.id === id);
+  line.qty = Math.min(p.stock, line.qty + delta);
+  store.cart = cart.filter(l => l.qty > 0);
+  render();
+}
+function remove(id) { store.cart = store.cart.filter(l => l.id !== id); render(); }
+
+function render() {
+  renderHeader();
+  // drop lines for products that no longer exist
+  store.cart = store.cart.filter(l => products.some(p => p.id === l.id));
+  const cart = store.cart;
+  if (!cart.length) return ($('#cart').innerHTML = '<p class="empty">Your cart is empty. <a href="/">Find a plant to start with.</a></p>');
+
+  const total = cart.reduce((s, l) => s + l.qty * products.find(p => p.id === l.id).price_cents, 0);
+  $('#cart').innerHTML = '<div class="cartbox">' + cart.map(l => {
+    const p = products.find(x => x.id === l.id);
+    return `<div class="row">
+      <span class="e" style="background:${tint(p.id)}">${visual(p)}</span>
+      <a href="/product.html?id=${p.id}">${esc(p.name)}</a>
+      <span class="qty">
+        <button onclick="change(${p.id},-1)" aria-label="Decrease quantity of ${esc(p.name)}">−</button>
+        <span>${l.qty}</span>
+        <button onclick="change(${p.id},1)" aria-label="Increase quantity of ${esc(p.name)}">+</button>
+      </span>
+      <span class="sub price">${money(p.price_cents * l.qty)}</span>
+      <button class="btn alt rm" onclick="remove(${p.id})">Remove</button>
+    </div>`;
+  }).join('') + `</div>
+    <div class="total"><span>Total</span><span>${money(total)}</span></div>
+    <div class="panel">
+      <h2>Delivery details</h2>
+      ${store.user ? `
+        <label for="addr">Delivery address</label>
+        <textarea id="addr" rows="3" placeholder="House number, street, city, postcode"></textarea>
+        <p></p><button class="btn" id="place">Place order</button>`
+      : `<p>Log in or create an account to place your order.</p><a class="btn" href="/login.html?next=/cart.html">Log in or register</a>`}
+    </div>`;
+
+  const btn = $('#place');
+  if (btn) btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      const o = await api('/api/orders', { method: 'POST', body: { items: store.cart, address: $('#addr').value } });
+      store.cart = [];
+      renderHeader();
+      $('#cart').innerHTML = `<div class="panel"><h2>Order #${o.id} placed</h2>
+        <p>Thank you. Your total was ${money(o.total_cents)}.</p>
+        <a class="btn" href="/orders.html">View my orders</a></div>`;
+    } catch (e) { toast(e.message, true); btn.disabled = false; }
+  };
+}
+
+api('/api/products').then(p => { products = p; render(); });
+</script>
+</body></html>

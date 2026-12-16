@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My orders | Fernwick</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top"></header>
+<main>
+  <h1>My orders</h1>
+  <div id="orders"></div>
+</main>
+<script src="app.js"></script>
+<script>
+(async () => {
+  if (!store.user) return (location.href = '/login.html?next=/orders.html');
+  try {
+    const orders = await api('/api/orders');
+    $('#orders').innerHTML = orders.length ? orders.map(o => `
+      <article class="order">
+        <header><span>Order #${o.id}</span><span>${money(o.total_cents)}</span></header>
+        <small>${new Date(o.created_at + 'Z').toLocaleString()} · ${esc(o.status)}</small>
+        <ul>${o.items.map(i => `<li>${i.emoji} ${esc(i.name)} × ${i.quantity} (${money(i.price_cents)} each)</li>`).join('')}</ul>
+        <small>Delivering to: ${esc(o.address)}</small>
+      </article>`).join('') : '<p class="empty">No orders yet. <a href="/">Start shopping.</a></p>';
+  } catch (e) { $('#orders').innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+})();
+</script>
+</body></html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Product | Fernwick</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top"></header>
+<main><div id="item"></div></main>
+<script src="app.js"></script>
+<script>
+(async () => {
+  const id = new URLSearchParams(location.search).get('id');
+  try {
+    const p = await api('/api/products/' + encodeURIComponent(id));
+    document.title = p.name + ' | Fernwick';
+    $('#item').innerHTML = `
+      <div class="detail">
+        <div class="pic" style="background-color:${tint(p.id)}" aria-hidden="true">${visual(p)}</div>
+        <div>
+          <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="${shopLink(p.category)}">${esc(p.category)}</a>${p.subcategory ? ` › <a href="${shopLink(p.category, p.subcategory)}">${esc(p.subcategory)}</a>` : ''} › ${esc(p.name)}</nav>
+          <span class="cat">${esc(p.category)}</span>
+          <h1>${esc(p.name)}</h1>
+          ${rateHTML(p)}
+          <p class="pricebox">${priceHTML(p)}${p.old_price_cents ? `<span class="flag sale inline">Save ${pct(p)}%</span>` : ''}</p>
+          <p>${esc(p.description)}</p>
+          <p>${p.stock ? (p.stock <= 5 ? `<span class="tag">Only ${p.stock} left</span>` : 'In stock') : '<span class="tag">Sold out</span>'}</p>
+          <div class="acts">
+            <button class="btn" ${p.stock ? '' : 'disabled'} id="add">Add to cart</button>
+            <a class="btn alt" href="/cart.html">View cart</a>
+          </div>
+          <ul class="perks"><li>🚚 Free delivery on every order</li><li>📖 Care guide included</li><li>💚 7-day free replacement</li></ul>
+        </div>
+      </div>
+      <section class="related"><h2>You may also like</h2><div class="grid" id="rel"></div></section>`;
+    $('#add').onclick = () => addToCart(p.id, p.stock);
+    const same = await api('/api/products?category=' + encodeURIComponent(p.category));
+    $('#rel').innerHTML = same.filter(x => x.id !== p.id).slice(0, 4).map(cardHTML).join('');
+  } catch (e) {
+    $('#item').innerHTML = `<p class="empty">${esc(e.message)} <a href="/">Back to shop</a></p>`;
+  }
+})();
+</script>
+</body></html>

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fernwick | Plants, seeds, pots and garden care</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top"></header>
+
+<section class="hero" id="hero">
+  <div class="in">
+    <div class="txt">
+      <h1>Plants that forgive beginners.</h1>
+      <p>Easy houseplants, seeds, planters and garden care, delivered with a care guide for every plant.</p>
+      <div class="acts">
+        <a class="btn sun" href="#shop">Shop now</a>
+        <a class="btn alt" href="/login.html">Create an account</a>
+      </div>
+    </div>
+    <div class="arches" aria-hidden="true"><div class="arch">🌿</div><div class="arch">🪴</div><div class="arch">🌵</div></div>
+  </div>
+</section>
+<section class="strip" id="strip"><ul>
+  <li>🚚 Free delivery on every order</li><li>🔁 7-day free replacement</li><li>📖 A care guide with each plant</li>
+</ul></section>
+<section class="tiles" id="tiles" aria-label="Shop by category"></section>
+
+<main id="shop">
+  <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+  <h1 class="ctitle" id="ctitle"></h1>
+  <div class="layout">
+    <aside class="filters">
+      <details id="fdet" open><summary>Filter</summary><div id="filters"></div></details>
+    </aside>
+    <section>
+      <div class="listhead">
+        <span id="count" aria-live="polite"></span>
+        <label class="sort">Sort by
+          <select id="sort">
+            <option value="featured">Featured</option><option value="best">Best selling</option>
+            <option value="az">Alphabetically, A-Z</option><option value="za">Alphabetically, Z-A</option>
+            <option value="plow">Price, low to high</option><option value="phigh">Price, high to low</option>
+            <option value="new">Date, new to old</option><option value="old">Date, old to new</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid" id="list"></div>
+      <div class="more"><button class="btn alt" id="more" hidden>Show more</button></div>
+      <div class="faq" id="faq"></div>
+    </section>
+  </div>
+</main>
+
+<script src="app.js"></script>
+<script>
+const EMO = { 'Plants': '🪴', 'Seeds': '🌱', 'Planters': '🏺', 'Fertilizers': '🧪', 'Garden Decor': '🧺' };
+const PAGE = 12;
+const f = { stock: new Set(), space: new Set(), min: '', max: '' };
+let cat = '', sub = '', q = '', sort = 'featured', shown = PAGE, all = [];
+
+const heading = () => sub || cat || (q ? `Results for “${q}”` : 'All products');
+
+async function go(c = '', s = '', query = '') {
+  cat = TAXONOMY[c] ? c : ''; sub = cat ? s : ''; q = query;
+  sort = 'featured'; $('#sort').value = sort;
+  all = await api('/api/products?' + new URLSearchParams({ q, category: cat }));
+  const home = !cat && !q;
+  $('#hero').hidden = $('#strip').hidden = $('#tiles').hidden = !home;
+  $('#tiles').innerHTML = Object.keys(TAXONOMY).map(x => `<a class="tile" href="${shopLink(x)}"><span>${EMO[x]}</span>${x}</a>`).join('');
+  drawFilters();
+  drawHead();
+  drawList(true);
+}
+
+function drawHead() {
+  const t = heading();
+  document.title = t + ' | Fernwick';
+  $('#ctitle').textContent = t;
+  $('#crumbs').innerHTML = (cat || q)
+    ? `<a href="/">Home</a> › ${cat ? (sub ? `<a href="${shopLink(cat)}">${esc(cat)}</a> › ${esc(sub)}` : esc(cat)) : 'Search'}`
+    : '';
+  $('#crumbs').hidden = !(cat || q);
+  $('#faq').innerHTML = `<h2>FAQs about ${esc(t)}</h2>
+    <details><summary>How long does delivery take?</summary><p>Most orders arrive within a few working days, and delivery is free on every order.</p></details>
+    <details><summary>What if my order arrives damaged?</summary><p>Tell us within 7 days and we will send a free replacement.</p></details>
+    <details><summary>Do plants come with a care guide?</summary><p>Yes. Every plant ships with a simple watering and light guide.</p></details>`;
+}
+
+function drawFilters() {
+  const n = fn => all.filter(fn).length;
+  const top = Math.max(0, ...all.map(p => p.price_cents)) / 100;
+  const types = cat ? TAXONOMY[cat] : [];
+  $('#filters').innerHTML = `
+    ${types.length ? `<div class="fgroup"><h3>Type</h3><ul class="flist">
+      <li><button class="ftype" data-s="" aria-pressed="${!sub}">All ${esc(cat)} (${all.length})</button></li>
+      ${types.map(t => `<li><button class="ftype" data-s="${esc(t)}" aria-pressed="${sub === t}">${esc(t)} (${n(p => p.subcategory === t)})</button></li>`).join('')}
+    </ul></div>` : ''}
+    <div class="fgroup"><h3>Availability</h3>
+      <label class="chk"><input type="checkbox" data-k="stock" value="in"> In stock (${n(p => p.stock > 0)})</label>
+      <label class="chk"><input type="checkbox" data-k="stock" value="out"> Out of stock (${n(p => p.stock === 0)})</label></div>
+    <div class="fgroup"><h3>Price</h3>
+      <div class="prow"><input type="number" id="pmin" min="0" placeholder="From Rs." aria-label="Minimum price in rupees"><input type="number" id="pmax" min="0" placeholder="To Rs." aria-label="Maximum price in rupees"></div>
+      <small>Highest price: Rs. ${top.toLocaleString('en-US')}</small></div>
+    <div class="fgroup"><h3>Suitable space</h3>
+      <label class="chk"><input type="checkbox" data-k="space" value="Indoor"> Indoors (${n(p => p.space === 'Indoor' || p.space === 'Both')})</label>
+      <label class="chk"><input type="checkbox" data-k="space" value="Outdoor"> Outdoors (${n(p => p.space === 'Outdoor' || p.space === 'Both')})</label></div>
+    <button class="btn alt small" id="clear">Clear all</button>`;
+
+  document.querySelectorAll('.ftype').forEach(b => b.onclick = () => {
+    sub = b.dataset.s;
+    document.querySelectorAll('.ftype').forEach(x => x.setAttribute('aria-pressed', x === b));
+    drawHead(); drawList(true);
+  });
+  document.querySelectorAll('#filters input[type=checkbox]').forEach(c => c.onchange = () => {
+    c.checked ? f[c.dataset.k].add(c.value) : f[c.dataset.k].delete(c.value);
+    drawList(true);
+  });
+  $('#pmin').onchange = e => { f.min = e.target.value; drawList(true); };
+  $('#pmax').onchange = e => { f.max = e.target.value; drawList(true); };
+  $('#clear').onclick = () => { f.stock.clear(); f.space.clear(); f.min = f.max = ''; sub = ''; drawFilters(); drawHead(); drawList(true); };
+}
+
+function visible() {
+  const r = all.filter(p =>
+    (!sub || p.subcategory === sub) &&
+    (!f.stock.size || f.stock.has(p.stock > 0 ? 'in' : 'out')) &&
+    (!f.space.size || [...f.space].some(s => p.space === s || p.space === 'Both')) &&
+    (f.min === '' || p.price_cents >= f.min * 100) &&
+    (f.max === '' || p.price_cents <= f.max * 100));
+  const by = {
+    featured: (a, b) => a.id - b.id, old: (a, b) => a.id - b.id, new: (a, b) => b.id - a.id,
+    best: (a, b) => b.reviews - a.reviews, az: (a, b) => a.name.localeCompare(b.name), za: (a, b) => b.name.localeCompare(a.name),
+    plow: (a, b) => a.price_cents - b.price_cents, phigh: (a, b) => b.price_cents - a.price_cents
+  }[sort];
+  return r.sort(by);
+}
+
+function drawList(reset) {
+  if (reset) shown = PAGE;
+  const r = visible();
+  $('#count').textContent = r.length + (r.length === 1 ? ' product' : ' products');
+  $('#list').innerHTML = r.length ? r.slice(0, shown).map(cardHTML).join('')
+    : '<p class="empty" style="grid-column:1/-1">No products match these filters. Try clearing some.</p>';
+  $('#more').hidden = r.length <= shown;
+}
+
+$('#sort').onchange = e => { sort = e.target.value; drawList(true); };
+$('#more').onclick = () => { shown += PAGE; drawList(false); };
+if (innerWidth < 800) $('#fdet').open = false;
+
+const P = new URLSearchParams(location.search);
+go(P.get('category') || '', P.get('sub') || '', P.get('q') || '');
+</script>
+</body></html>

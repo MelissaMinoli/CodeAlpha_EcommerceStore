@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin | Fernwick</title>
+<link rel="stylesheet" href="style.css">
+</head><body class="admin">
+<header id="top"></header>
+<main class="adm">
+  <h1>Admin dashboard</h1>
+  <div class="tabs adm-tabs" id="tabs" role="tablist"></div>
+  <section id="view" aria-live="polite"></section>
+</main>
+
+<dialog id="dlg">
+  <form id="pform">
+    <h2 id="dtitle">Add product</h2>
+    <label for="f-name">Name</label><input id="f-name" required>
+    <label for="f-desc">Description</label><textarea id="f-desc" rows="3" required></textarea>
+    <div class="formgrid">
+      <div><label for="f-price">Price (Rs.)</label><input id="f-price" type="number" min="1" step="any" required></div>
+      <div><label for="f-old">Old price (Rs., optional)</label><input id="f-old" type="number" min="1" step="any"></div>
+      <div><label for="f-stock">Stock</label><input id="f-stock" type="number" min="0" step="1" required></div>
+      <div><label for="f-emoji">Emoji (shown if no photo)</label><input id="f-emoji" maxlength="4" placeholder="🪴"></div>
+      <div><label for="f-cat">Category</label><select id="f-cat"></select></div>
+      <div><label for="f-sub">Type (subcategory)</label><input id="f-sub" list="subs" maxlength="40"><datalist id="subs"></datalist></div>
+      <div><label for="f-space">Suitable space</label><select id="f-space"><option value="">Not specified</option><option>Indoor</option><option>Outdoor</option><option>Both</option></select></div>
+      <div><label for="f-badge">Badge</label><select id="f-badge"><option value="">None</option><option>New</option><option>Bestseller</option></select></div>
+    </div>
+    <p class="hint">Photo: save a .jpg named after the product in <code>public/images</code> (see README.txt there).</p>
+    <div class="acts-row"><button class="btn" id="save">Save product</button><button type="button" class="btn alt" id="cancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+<script>
+const me = store.user;
+if (!me || me.role !== 'admin') location.href = '/login.html?next=/admin.html';
+
+const TABS = ['Dashboard', 'Products', 'Orders', 'Customers'];
+const STATUSES = ['placed', 'shipped', 'delivered', 'cancelled'];
+let tab = (location.hash || '#Dashboard').slice(1);
+if (!TABS.includes(tab)) tab = 'Dashboard';
+let products = [], editing = null;
+
+const view = $('#view');
+const when = s => new Date(s + 'Z').toLocaleString();
+const pill = s => `<span class="pill st-${s}">${s}</span>`;
+const table = (head, rows) => `<div class="tablewrap"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+
+function drawTabs() {
+  $('#tabs').innerHTML = TABS.map(t => `<button role="tab" aria-selected="${t === tab}" data-t="${t}">${t}</button>`).join('');
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; location.hash = tab; show(); });
+}
+async function show() {
+  drawTabs();
+  view.innerHTML = '<p class="empty">Loading...</p>';
+  try { await views[tab](); } catch (e) { view.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+}
+
+const views = {
+  async Dashboard() {
+    const s = await api('/api/admin/stats');
+    const max = Math.max(1, ...s.by_status.map(x => x.n));
+    view.innerHTML = `
+      <div class="stats">
+        <div class="stat"><span>Revenue</span><strong>${money(s.revenue_cents)}</strong></div>
+        <div class="stat"><span>Orders</span><strong>${s.orders}</strong></div>
+        <div class="stat"><span>Customers</span><strong>${s.customers}</strong></div>
+        <div class="stat"><span>Products in shop</span><strong>${s.products}</strong></div>
+      </div>
+      <div class="two">
+        <div class="box"><h3>Recent orders</h3>${s.recent.length
+          ? table(['#', 'Customer', 'Total', 'Status'], s.recent.map(o => `<tr><td>${o.id}</td><td>${esc(o.customer)}</td><td>${money(o.total_cents)}</td><td>${pill(o.status)}</td></tr>`).join(''))
+          : '<p>No orders yet.</p>'}</div>
+        <div class="box"><h3>Low stock</h3>${s.low_stock.length
+          ? s.low_stock.map(p => `<p class="low-row">${p.emoji} ${esc(p.name)} <b>${p.stock} left</b></p>`).join('')
+          : '<p>Everything is well stocked.</p>'}</div>
+      </div>
+      <div class="box"><h3>Orders by status</h3><div class="bars">${STATUSES.map(st => {
+        const n = (s.by_status.find(x => x.status === st) || { n: 0 }).n;
+        return `<div class="bar">${pill(st)}<i style="width:${n / max * 100}%"></i><b>${n}</b></div>`;
+      }).join('')}</div></div>`;
+  },
+
+  async Products() {
+    products = await api('/api/admin/products');
+    view.innerHTML = `<div class="bar-top"><h2>Products (${products.length})</h2><button class="btn" id="add">Add product</button></div>` +
+      table(['Product', 'Category', 'Price', 'Stock', 'Status', ''], products.map(p => `
+        <tr class="${p.active ? '' : 'dim'}"><td>${p.emoji} ${esc(p.name)}</td><td>${esc(p.category)}${p.subcategory ? ' / ' + esc(p.subcategory) : ''}</td>
+        <td>${money(p.price_cents)}${p.old_price_cents ? ` <s class="was">${money(p.old_price_cents)}</s>` : ''}</td>
+        <td>${p.stock}</td><td>${p.active ? 'Visible' : 'Hidden'}</td>
+        <td class="acts"><button class="mini" data-a="edit" data-id="${p.id}">Edit</button>
+        <button class="mini" data-a="toggle" data-id="${p.id}">${p.active ? 'Hide' : 'Show'}</button>
+        <button class="mini danger" data-a="del" data-id="${p.id}">Delete</button></td></tr>`).join(''));
+    $('#add').onclick = () => openForm(null);
+    view.querySelectorAll('[data-a]').forEach(b => b.onclick = () => act(b.dataset.a, products.find(p => p.id === +b.dataset.id)));
+  },
+
+  async Orders() {
+    const orders = await api('/api/admin/orders');
+    view.innerHTML = `<div class="bar-top"><h2>Orders (${orders.length})</h2></div>` + (orders.length
+      ? table(['#', 'Customer', 'Items', 'Total', 'Placed', 'Status'], orders.map(o => `
+          <tr><td>${o.id}</td>
+          <td>${esc(o.customer)}<br><small>${esc(o.email)}</small><br><small>${esc(o.address)}</small></td>
+          <td>${o.items.map(i => `${i.emoji} ${esc(i.name)} × ${i.quantity}`).join('<br>')}</td>
+          <td>${money(o.total_cents)}</td><td>${when(o.created_at)}</td>
+          <td>${o.status === 'cancelled' ? pill('cancelled')
+            : `<select data-id="${o.id}" aria-label="Status of order ${o.id}">${STATUSES.map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select>`}</td></tr>`).join(''))
+      : '<p class="empty">No orders yet.</p>');
+    view.querySelectorAll('select[data-id]').forEach(sel => sel.onchange = async () => {
+      if (sel.value === 'cancelled' && !confirm('Cancel this order? The stock will be returned to the shop.')) return show();
+      try {
+        await api(`/api/admin/orders/${sel.dataset.id}/status`, { method: 'PUT', body: { status: sel.value } });
+        toast('Order updated');
+        if (sel.value === 'cancelled') show();
+      } catch (e) { toast(e.message, true); }
+    });
+  },
+
+  async Customers() {
+    const rows = await api('/api/admin/customers');
+    view.innerHTML = `<div class="bar-top"><h2>Customers (${rows.length})</h2></div>` + (rows.length
+      ? table(['Name', 'Email', 'Joined', 'Orders', 'Total spent'], rows.map(c =>
+          `<tr><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td>${when(c.created_at)}</td><td>${c.orders}</td><td>${money(c.spent)}</td></tr>`).join(''))
+      : '<p class="empty">No customers yet.</p>');
+  }
+};
+
+async function act(kind, p) {
+  try {
+    if (kind === 'edit') return openForm(p);
+    if (kind === 'toggle') await api(`/api/admin/products/${p.id}/active`, { method: 'PUT', body: { active: !p.active } });
+    if (kind === 'del') {
+      if (!confirm(`Delete "${p.name}" permanently?`)) return;
+      await api('/api/admin/products/' + p.id, { method: 'DELETE' });
+      toast('Product deleted');
+    }
+    show();
+  } catch (e) { toast(e.message, true); }
+}
+
+function openForm(p) {
+  editing = p;
+  $('#dtitle').textContent = p ? 'Edit product' : 'Add product';
+  $('#f-name').value = p ? p.name : '';
+  $('#f-desc').value = p ? p.description : '';
+  $('#f-price').value = p ? p.price_cents / 100 : '';
+  $('#f-old').value = p && p.old_price_cents ? p.old_price_cents / 100 : '';
+  $('#f-stock').value = p ? p.stock : '';
+  $('#f-emoji').value = p ? p.emoji : '';
+  $('#f-cat').value = p ? p.category : 'Plants';
+  $('#f-sub').value = p ? p.subcategory : '';
+  $('#f-space').value = p ? p.space : '';
+  $('#f-badge').value = p && p.badge ? p.badge : '';
+  $('#dlg').showModal();
+}
+$('#cancel').onclick = () => $('#dlg').close();
+$('#pform').onsubmit = async e => {
+  e.preventDefault();
+  const body = { name: $('#f-name').value, description: $('#f-desc').value, price: $('#f-price').value, old_price: $('#f-old').value,
+    stock: $('#f-stock').value, emoji: $('#f-emoji').value, category: $('#f-cat').value, subcategory: $('#f-sub').value, space: $('#f-space').value, badge: $('#f-badge').value };
+  try {
+    await api(editing ? '/api/admin/products/' + editing.id : '/api/admin/products', { method: editing ? 'PUT' : 'POST', body });
+    $('#dlg').close();
+    toast(editing ? 'Product updated' : 'Product added');
+    show();
+  } catch (err) { toast(err.message, true); }
+};
+
+$('#f-cat').innerHTML = Object.keys(TAXONOMY).map(c => `<option>${c}</option>`).join('');
+$('#subs').innerHTML = Object.values(TAXONOMY).flat().map(x => `<option value="${x}">`).join('');
+if (me && me.role === 'admin') show();
+</script>
+</body></html>

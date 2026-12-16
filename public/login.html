@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log in | Fernwick</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header id="top"></header>
+<main>
+  <div class="panel" style="margin:1rem auto">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-login" aria-selected="true">Log in</button>
+      <button role="tab" id="t-reg" aria-selected="false">Create account</button>
+    </div>
+    <form id="form" novalidate>
+      <div id="nameWrap" hidden><label for="name">Name</label><input id="name" autocomplete="name"></div>
+      <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+      <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required minlength="6">
+      <p></p><button class="btn" id="go">Log in</button>
+    </form>
+  </div>
+</main>
+<script src="app.js"></script>
+<script>
+let mode = 'login';
+function setMode(m) {
+  mode = m;
+  $('#t-login').setAttribute('aria-selected', m === 'login');
+  $('#t-reg').setAttribute('aria-selected', m === 'register');
+  $('#nameWrap').hidden = m === 'login';
+  $('#go').textContent = m === 'login' ? 'Log in' : 'Create account';
+}
+$('#t-login').onclick = () => setMode('login');
+$('#t-reg').onclick = () => setMode('register');
+
+$('#form').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const body = { email: $('#email').value, password: $('#pw').value };
+    if (mode === 'register') body.name = $('#name').value;
+    const d = await api('/api/' + mode, { method: 'POST', body });
+    localStorage.token = d.token;
+    localStorage.user = JSON.stringify(d.user);
+    const next = new URLSearchParams(location.search).get('next');
+    location.href = next && next.startsWith('/') ? next : (d.user.role === 'admin' ? '/admin.html' : '/');
+  } catch (err) { toast(err.message, true); }
+};
+</script>
+</body></html>

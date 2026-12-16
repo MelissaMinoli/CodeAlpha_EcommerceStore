@@ -10,7 +10,7 @@ const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, 
 const UA = { 'User-Agent': 'FernwickStudentShop/1.0 (student project)' };
 const strip = h => String(h || '').replace(/<[^>]+>/g, '').trim();
 
-// What to search for each product (change any of these if a photo looks wrong)
+// What to search for each product 
 const TERMS = {
   'Monstera Deliciosa': 'Monstera deliciosa', 'Snake Plant': 'Sansevieria trifasciata', 'Peace Lily': 'Spathiphyllum wallisii',
   'Cactus Trio': 'potted cactus', 'Fiddle Leaf Fig': 'Ficus lyrata', 'Golden Pothos': 'Epipremnum aureum',
